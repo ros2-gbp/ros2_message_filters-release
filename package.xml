@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format2.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="2">
   <name>message_filters</name>
-  <version>8.0.5</version>
+  <version>8.1.0</version>
   <description>
     A set of ROS 2 message filters which take in messages and may output those messages at a later time, based on the conditions that filter needs met.
   </description>
@@ -20,9 +20,11 @@
 
   <buildtool_depend>ament_cmake_python</buildtool_depend>
   <buildtool_depend>ament_cmake_ros</buildtool_depend>
+  <buildtool_depend>ament_cmake_ros_core</buildtool_depend>
+
+  <buildtool_export_depend>ament_cmake_ros_core</buildtool_export_depend>
 
   <depend>rclcpp</depend>
-  <depend>rcutils</depend>
   <depend>std_msgs</depend>
 
   <exec_depend>builtin_interfaces</exec_depend>
