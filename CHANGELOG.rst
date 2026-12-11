@@ -2,45 +2,119 @@
 Changelog for package message_filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-7.4.4 (2026-12-09)
+8.1.0 (2026-12-11)
 ------------------
-* Use the offset stamp for the new message in ApproximateTimeSynchronizer (backport `#358 <https://github.com/ros2/message_filters/issues/358>`_) (`#359 <https://github.com/ros2/message_filters/issues/359>`_)
+* Release the TimeSynchronizer lock when a callback raises (`#366 <https://github.com/ros2/message_filters/issues/366>`_)
+  TimeSynchronizer.add() took its lock with acquire() and released it at
+  the end of the method, so an exception raised by a user callback left
+  the lock held and every later add() blocked forever. Hold it with a
+  context manager, as ApproximateTimeSynchronizer already does.
+  Take the matched set out of the queues before signalling it, so a set
+  whose callback raised is not signalled again with the next message.
+* Run test_policies in an isolated ROS domain (`#364 <https://github.com/ros2/message_filters/issues/364>`_)
+* Stop using deprecated rclpy ROSClock (`#362 <https://github.com/ros2/message_filters/issues/362>`_)
+  `ROSClock` has been deprecated since
+  https://github.com/ros2/rclpy/pull/1627 (Lyrical) in favor of
+  `Clock(clock_type=ClockType.ROS_TIME)`, and it is being removed in
+  Rolling.
+* Use the offset stamp for the new message in ApproximateTimeSynchronizer (`#358 <https://github.com/ros2/message_filters/issues/358>`_)
   The new message is stored under its stamp minus queue_offset, but the
   candidate set used the raw stamp for it. The tolerance check and the
   lookup then failed whenever the message from an offset input arrived
   after its partners, so those sets were never signalled.
-  (cherry picked from commit bc28d4e7504f602c46734214c4a4d79737a557c0)
-  Co-authored-by: Rahul Seervi <156231451+Rahul-cs50@users.noreply.github.com>
   Co-authored-by: Alejandro Hernandez Cordero <ahcorde@gmail.com>
-* Contributors: mergify[bot]
+* Remove ROS 1 leftovers (`#357 <https://github.com/ros2/message_filters/issues/357>`_)
+* Keep the Python Cache sorted by time stamp (`#356 <https://github.com/ros2/message_filters/issues/356>`_)
+  Cache.add() said it inserts sorted but appended each message, and the
+  ring buffer dropped the first one received. When messages arrive out of
+  order, getLatestTime(), getOldestTime(), getLast() and
+  getElemBeforeTime() then returned the wrong messages, and the cache
+  could evict a newer message while keeping an older one. The C++ Cache
+  keeps its deque ordered by stamp.
+  Insert at the sorted position with bisect, after any messages with the
+  same stamp, and drop the oldest stamp when the cache is full.
+* 186 (Part 3) Python: Interfaces refactoring. Add few more docstrings. Deprecate some constructor arguments. Raise RuntimeError in Cache. (`#350 <https://github.com/ros2/message_filters/issues/350>`_)
+  * (`#186 <https://github.com/ros2/message_filters/issues/186>`_) Utilities: Add utilities.py file
+  * (`#186 <https://github.com/ros2/message_filters/issues/186>`_) Cache: Add docstings. Throw a RuntimeError when trying to cache a message without a header and with allow_headerless=False. Same behavior as a C++ implementation
+  * (`#186 <https://github.com/ros2/message_filters/issues/186>`_) (Approximate)TimeSynchronizer: Update interfaces in time_synchronizer.py. Add docstrings
+  ---------
+* Use ament_cmake_ros_core::ament_ros_defaults for language standards (`#338 <https://github.com/ros2/message_filters/issues/338>`_) (`#353 <https://github.com/ros2/message_filters/issues/353>`_)
+  Co-authored-by: Aadil Khan <aadilkhan152138@gmail.com>
+* 186 (Part 2) Python: Interfaces refactoring. Docstrings addition. (`#349 <https://github.com/ros2/message_filters/issues/349>`_)
+* Use simulated time in the LatestTime Leading and Trailing tests. (`#352 <https://github.com/ros2/message_filters/issues/352>`_)
+  These two tests drove the LatestTime policy with a wall-clock
+  rclcpp::Rate loop, so the rates the policy measured depended on how
+  precisely the test process was scheduled.  The lateness margin is a
+  multiple of the running error estimate, which becomes very small after
+  a few regular iterations, so a single sleep overshoot on a loaded
+  machine was enough to make the fast input look late, switch the pivot,
+  and publish one extra time.  This showed up as the callback count
+  running one ahead in Rpr__message_filters__ubuntu_resolute_amd64 `#18 <https://github.com/ros2/message_filters/issues/18>`_,
+  and reproduces locally by saturating the CPUs.
+  Drive all four LatestTimePolicy tests from a simulated clock that is
+  advanced by exactly 20ms per iteration, the way the ChangeRate tests
+  already did, and move that setup into the fixture so it is shared.
+  Co-authored-by: Claude Fable 5.1 <noreply@anthropic.com>
+* Remove custom ament_cppcheck usage. (`#351 <https://github.com/ros2/message_filters/issues/351>`_)
+  ament_cppcheck has been effectively dead since 2022, when it was disabled for
+  the 2.x versions having very long scan times.  We haven't seemed to miss it
+  in the intervening 4 years, so I think it is time to stop using it at all.
+  Remove the custom ament_cppcheck setup in this repository.
+* (`#186 <https://github.com/ros2/message_filters/issues/186>`_) Move python filters to their own separate submodules (`#343 <https://github.com/ros2/message_filters/issues/343>`_)
+* Contributors: Aadil Khan, Abderahmane BENALI, Alejandro Hernández Cordero, Chris Lalancette, Christophe Bedard, Pavel Esipov, Rahul Seervi
 
-7.4.3 (2026-10-23)
+8.0.5 (2026-10-23)
 ------------------
-* Fix Subscriber with rclcpp::TypeAdapter (backport `#344 <https://github.com/ros2/message_filters/issues/344>`_) (`#348 <https://github.com/ros2/message_filters/issues/348>`_)
-* (`#163 <https://github.com/ros2/message_filters/issues/163>`_) Extend registerCallback section in documentation (`#326 <https://github.com/ros2/message_filters/issues/326>`_) (`#330 <https://github.com/ros2/message_filters/issues/330>`_)
-* Contributors: mergify[bot]
+* Cleanup headers (`#345 <https://github.com/ros2/message_filters/issues/345>`_)
+* Fix TimeSequencer dropping all messages that share the oldest stamp (`#346 <https://github.com/ros2/message_filters/issues/346>`_)
+* Register the TimeSequencer and DeltaFilter Python tests (`#347 <https://github.com/ros2/message_filters/issues/347>`_)
+* Fix Subscriber with rclcpp::TypeAdapter (`#344 <https://github.com/ros2/message_filters/issues/344>`_)
+* Delete old-style ament_export_include_directories() and ament_export_libraries() calls (`#340 <https://github.com/ros2/message_filters/issues/340>`_)
+* Remove unused args from Python tutorial main functions (`#339 <https://github.com/ros2/message_filters/issues/339>`_)
+* Fix warning (`#335 <https://github.com/ros2/message_filters/issues/335>`_)
+* Contributors: Alejandro Hernández Cordero, Francois Gonothi Toure, Manashvi Sharma
 
-7.4.2 (2026-06-29)
+8.0.4 (2026-09-10)
 ------------------
-* Tutorials: Add DeltaFilter C++ tutorial (`#304 <https://github.com/ros2/message_filters/issues/304>`_) (`#305 <https://github.com/ros2/message_filters/issues/305>`_)
-* Contributors: mergify[bot]
+* Fixed doxygen warnings (`#329 <https://github.com/ros2/message_filters/issues/329>`_)
+* Include what you use (`#334 <https://github.com/ros2/message_filters/issues/334>`_)
+* (`#163 <https://github.com/ros2/message_filters/issues/163>`_) Extend registerCallback section in documentation (`#326 <https://github.com/ros2/message_filters/issues/326>`_)
+* Granular rclcpp/rclcpp.hpp also in documentation (`#328 <https://github.com/ros2/message_filters/issues/328>`_)
+* Contributors: Alejandro Hernández Cordero, Pavel Esipov
 
-7.4.1 (2026-05-13)
+8.0.3 (2026-09-02)
 ------------------
-* Avoid vector assignment in message_filters signal callback (`#292 <https://github.com/ros2/message_filters/issues/292>`_) (`#293 <https://github.com/ros2/message_filters/issues/293>`_)
-* Contributors: mergify[bot]
+* MessageTraits: Add support for custom TimeStamp (`#319 <https://github.com/ros2/message_filters/issues/319>`_)
+* Reduce compile time in time sequencer (`#323 <https://github.com/ros2/message_filters/issues/323>`_)
+* Optimize header include in tests (`#322 <https://github.com/ros2/message_filters/issues/322>`_)
+* Improve tests compile time (`#324 <https://github.com/ros2/message_filters/issues/324>`_)
+* Contributors: Alejandro Hernández Cordero, Pavel Esipov
 
-7.4.0 (2026-05-06)
+8.0.2 (2026-06-29)
 ------------------
-* Cleanup headers and removed deadcode (`#284 <https://github.com/ros2/message_filters/issues/284>`_) (`#291 <https://github.com/ros2/message_filters/issues/291>`_)
-* feat(python): add python implementation of InputAligner  (backport `#283 <https://github.com/ros2/message_filters/issues/283>`_) (`#286 <https://github.com/ros2/message_filters/issues/286>`_)
-* Contributors: mergify[bot]
+* hygiene sweep: fabs→std::abs, empty {} ctors/dtors → = default, etc (`#315 <https://github.com/ros2/message_filters/issues/315>`_)
+* Optimize header include (`#316 <https://github.com/ros2/message_filters/issues/316>`_)
+* Missed make_shared and removed redundant virtual (`#314 <https://github.com/ros2/message_filters/issues/314>`_)
+* Removed CopyMEssageIfNecessary (`#313 <https://github.com/ros2/message_filters/issues/313>`_)
+* const-correct comparisons and migration from typedef to the using (`#312 <https://github.com/ros2/message_filters/issues/312>`_)
+* replaced the raw new CallbackHelperT(...) with a single std::make_shared in signalX.hpp (`#311 <https://github.com/ros2/message_filters/issues/311>`_)
+* typedefs to using and std::bind to lambdas (`#310 <https://github.com/ros2/message_filters/issues/310>`_)
+* Tutorials: Add DeltaFilter C++ tutorial (`#304 <https://github.com/ros2/message_filters/issues/304>`_)
+* Contributors: Alejandro Hernández Cordero, Pavel Esipov
 
-7.3.9 (2026-04-30)
+8.0.1 (2026-05-13)
 ------------------
+* Avoid vector assignment in message_filters signal callback (`#292 <https://github.com/ros2/message_filters/issues/292>`_)
+* Contributors: Maurice Alexander Purnawan
+
+8.0.0 (2026-05-06)
+------------------
+* fix tutorials table of contents fix input aligner type hint (`#290 <https://github.com/ros2/message_filters/issues/290>`_)
+* feat(python): add python implementation of InputAligner  (`#283 <https://github.com/ros2/message_filters/issues/283>`_)
+* Cleanup headers and removed deadcode (`#284 <https://github.com/ros2/message_filters/issues/284>`_)
 * C++20 style (`#272 <https://github.com/ros2/message_filters/issues/272>`_)
 * (`#221 <https://github.com/ros2/message_filters/issues/221>`_) Tutorials: Add DeltaFilter Python tutorial (`#277 <https://github.com/ros2/message_filters/issues/277>`_)
-* Contributors: Alejandro Hernández Cordero, Pavel Esipov
+* Contributors: Alejandro Hernández Cordero, Pavel Esipov, YANG Zhenfei
 
 7.3.8 (2026-04-09)
 ------------------

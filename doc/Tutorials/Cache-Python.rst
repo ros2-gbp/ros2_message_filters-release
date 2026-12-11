@@ -89,8 +89,8 @@ The next step is to create a new Python file inside your package, e.g., ``cache_
                 self.get_logger().info(f"Cached: {msg.data}")
 
 
-    def main(args=None):
-        rclpy.init(args=args)
+    def main():
+        rclpy.init()
 
         cache_node = CacheNode()
         rclpy.spin(cache_node)
@@ -248,26 +248,18 @@ Replace ``pkg_name`` with your actual package name.
 
 From the root of your workspace:
 
-.. tabs::
+**Linux and macOS**
 
-    .. group-tab:: Linux
+.. code-block:: console
 
-        .. code-block:: console
+    $ colcon build && . install/setup.bash
 
-            $ colcon build && . install/setup.bash
+**Windows**
 
-    .. group-tab:: macOS
+.. code-block:: console
 
-        .. code-block:: console
-
-            $ colcon build && . install/setup.bash
-
-    .. group-tab:: Windows
-
-        .. code-block:: console
-
-            $ colcon build
-            $ call C:\dev\ros2\local_setup.bat
+    $ colcon build
+    $ call C:\dev\ros2\local_setup.bat
 
 5. Run the Node
 ~~~~~~~~~~~~~~~

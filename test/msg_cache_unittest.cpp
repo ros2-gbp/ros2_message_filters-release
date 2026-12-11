@@ -32,11 +32,15 @@
 #include <memory>
 #include <vector>
 
-#include <rclcpp/rclcpp.hpp>
+#include <rclcpp/time.hpp>
+#include <rclcpp/utilities.hpp>
 #include <std_msgs/msg/header.hpp>
 
 #include "message_filters/cache.hpp"
 #include "message_filters/message_traits.hpp"
+
+namespace
+{
 
 struct Msg
 {
@@ -423,6 +427,22 @@ TEST(Cache, setCacheSizeZeroIsNoop)
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
+// Constructing with cache size 0 keeps the default size instead of
+// leaving cache_size_ uninitialized
+// ──────────────────────────────────────────────────────────────────────────────
+
+TEST(Cache, constructWithZeroSizeKeepsDefault)
+{
+  message_filters::Cache<Msg> cache(0);  // logs an error, size stays 1
+  fillCacheEasy(cache, 0, 4);  // 4 messages, only the newest survives
+
+  auto data = cache.getInterval(
+    rclcpp::Time(0, 0, RCL_ROS_TIME),
+    rclcpp::Time(100, 0, RCL_ROS_TIME));
+  EXPECT_EQ(data.size(), 1u);
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
 // Headerless cache throws without allow_headerless
 // ──────────────────────────────────────────────────────────────────────────────
 
@@ -481,12 +501,4 @@ TEST(Cache, outOfOrderInsertionSorted)
   EXPECT_EQ(data[1]->data, 2);
   EXPECT_EQ(data[2]->data, 3);
 }
-
-int main(int argc, char ** argv)
-{
-  testing::InitGoogleTest(&argc, argv);
-  rclcpp::init(argc, argv);
-  auto ret = RUN_ALL_TESTS();
-  rclcpp::shutdown();
-  return ret;
-}
+}  // namespace

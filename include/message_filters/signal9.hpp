@@ -37,7 +37,6 @@
 #include <vector>
 
 #include "message_filters/connection.hpp"
-#include "message_filters/null_types.hpp"
 #include "message_filters/message_event.hpp"
 #include "message_filters/parameter_adapter.hpp"
 
@@ -48,11 +47,11 @@ template<typename ... Ms>
 class CallbackHelper9
 {
 public:
-  virtual ~CallbackHelper9() {}
+  virtual ~CallbackHelper9() = default;
 
   virtual void call(bool nonconst_force_copy, const MessageEvent<Ms const> & ... es) = 0;
 
-  typedef std::shared_ptr<CallbackHelper9> Ptr;
+  using Ptr = std::shared_ptr<CallbackHelper9>;
 };
 
 template<typename ... Ps>
@@ -60,14 +59,14 @@ class CallbackHelper9T
   : public CallbackHelper9<typename ParameterAdapter<Ps>::Message...>
 {
 public:
-  typedef std::function<void (typename ParameterAdapter<Ps>::Parameter...)> Callback;
+  using Callback = std::function<void (typename ParameterAdapter<Ps>::Parameter...)>;
 
   CallbackHelper9T(const Callback & cb)  // NOLINT(runtime/explicit)
   : callback_(cb)
   {
   }
 
-  virtual void call(bool nonconst_force_copy, const typename ParameterAdapter<Ps>::Event &... es)
+  void call(bool nonconst_force_copy, const typename ParameterAdapter<Ps>::Event &... es) override
   {
     std::tuple<typename ParameterAdapter<Ps>::Event...> my_es{
       typename ParameterAdapter<Ps>::Event(es, nonconst_force_copy || es.nonConstWillCopy())...};
@@ -84,20 +83,18 @@ private:
 template<typename ... Ms>
 class Signal9
 {
-  typedef std::shared_ptr<CallbackHelper9<Ms...>> CallbackHelper9Ptr;
-  typedef std::vector<CallbackHelper9Ptr> V_CallbackHelper9;
+  using CallbackHelper9Ptr = std::shared_ptr<CallbackHelper9<Ms...>>;
+  using V_CallbackHelper9 = std::vector<CallbackHelper9Ptr>;
 
 public:
-  typedef const std::shared_ptr<NullType const> & NullP;
-
   template<typename ... Ps>
   Connection addCallback(const std::function<void(Ps...)> & callback)
   {
-    CallbackHelper9T<Ps...> * helper = new CallbackHelper9T<Ps...>(callback);
+    auto helper = std::make_shared<CallbackHelper9T<Ps...>>(callback);
 
     std::lock_guard<std::mutex> lock(mutex_);
-    callbacks_.push_back(CallbackHelper9Ptr(helper));
-    return Connection(std::bind(&Signal9::removeCallback, this, callbacks_.back()));
+    callbacks_.push_back(helper);
+    return Connection([this, cb = callbacks_.back()]() {removeCallback(cb);});
   }
 
   template<typename ... Ps>

@@ -29,20 +29,17 @@
 #ifndef MESSAGE_FILTERS__SYNC_POLICIES__APPROXIMATE_EPSILON_TIME_HPP_
 #define MESSAGE_FILTERS__SYNC_POLICIES__APPROXIMATE_EPSILON_TIME_HPP_
 
-#include <cstdint>
 #include <cstddef>
-#include <deque>
+#include <cstdint>
 #include <limits>
-#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
 
-#include <rclcpp/rclcpp.hpp>
+#include <rclcpp/duration.hpp>
+#include <rclcpp/time.hpp>
 
-#include "message_filters/connection.hpp"
 #include "message_filters/message_traits.hpp"
-#include "message_filters/null_types.hpp"
 #include "message_filters/signal9.hpp"
 #include "message_filters/synchronizer.hpp"
 
@@ -51,34 +48,35 @@ namespace message_filters
 namespace sync_policies
 {
 
-template<typename ... Ms>
-class ApproximateEpsilonTime : public PolicyBase<Ms...>
+template<template<typename> typename TimeGetter, typename ... Ms>
+requires (message_traits::TimeGetterFor<TimeGetter, Ms>&& ...)
+class ApproximateEpsilonTimeBase : public PolicyBase<Ms...>
 {
 public:
-  typedef Synchronizer<ApproximateEpsilonTime> Sync;
-  typedef PolicyBase<Ms...> Super;
-  typedef typename Super::Messages Messages;
-  typedef typename Super::Signal Signal;
-  typedef typename Super::Events Events;
-  typedef typename Super::RealTypeCount RealTypeCount;
-  typedef Events Tuple;
+  using Sync = Synchronizer<ApproximateEpsilonTimeBase>;
+  using Super = PolicyBase<Ms...>;
+  using Messages = typename Super::Messages;
+  using Signal = typename Super::Signal;
+  using Events = typename Super::Events;
+  using RealTypeCount = typename Super::RealTypeCount;
+  using Tuple = Events;
 
   using Super::N_MESSAGES;
 
-  ApproximateEpsilonTime(uint32_t queue_size, rclcpp::Duration epsilon)
+  ApproximateEpsilonTimeBase(uint32_t queue_size, rclcpp::Duration epsilon)
   : parent_(nullptr)
     , queue_size_(queue_size)
     , epsilon_{epsilon}
   {
   }
 
-  ApproximateEpsilonTime(const ApproximateEpsilonTime & e)
+  ApproximateEpsilonTimeBase(const ApproximateEpsilonTimeBase & e)
   : epsilon_{e.epsilon_}
   {
     *this = e;
   }
 
-  ApproximateEpsilonTime & operator=(const ApproximateEpsilonTime & rhs)
+  ApproximateEpsilonTimeBase & operator=(const ApproximateEpsilonTimeBase & rhs)
   {
     parent_ = rhs.parent_;
     queue_size_ = rhs.queue_size_;
@@ -94,7 +92,7 @@ public:
   }
 
   template<size_t i>
-  void add(const typename std::tuple_element<i, Events>::type & evt)
+  void add(const std::tuple_element_t<i, Events> & evt)
   {
     assert(parent_);
 
@@ -119,14 +117,13 @@ private:
   TimeIndexPair
   get_older_timestamp_between(const TimeIndexPair & current)
   {
-    namespace mt = message_filters::message_traits;
-    using ThisEventType = typename std::tuple_element<Is, Events>::type;
+    using ThisEventType = std::tuple_element_t<Is, Events>;
     const auto & events_of_this_type = std::get<Is>(events_);
     if (0u == events_of_this_type.size()) {
       // this condition should not happen
       return current;
     }
-    auto candidate = mt::TimeStamp<typename ThisEventType::Message>::value(
+    auto candidate = TimeGetter<typename ThisEventType::Message>::getTime(
       *events_of_this_type.at(
         0).getMessage());
     if (current.first > candidate) {
@@ -156,8 +153,7 @@ private:
   bool
   check_timestamp_within_epsilon(const TimeIndexPair & older)
   {
-    namespace mt = message_filters::message_traits;
-    using ThisEventType = typename std::tuple_element<Is, Events>::type;
+    using ThisEventType = std::tuple_element_t<Is, Events>;
     if (Is == older.second) {
       return true;
     }
@@ -166,7 +162,7 @@ private:
       // this condition should not happen
       return false;
     }
-    auto ts = mt::TimeStamp<typename ThisEventType::Message>::value(
+    auto ts = TimeGetter<typename ThisEventType::Message>::getTime(
       *events_of_this_type.at(
         0).getMessage());
     if (older.first + epsilon_ >= ts) {
@@ -221,13 +217,12 @@ private:
   void
   erase_beginning_of_vector_if_on_sync_with_ts(rclcpp::Time timestamp)
   {
-    namespace mt = message_filters::message_traits;
-    using ThisEventType = typename std::tuple_element<Is, Events>::type;
+    using ThisEventType = std::tuple_element_t<Is, Events>;
     auto & this_vector = std::get<Is>(events_);
     if (this_vector.begin() == this_vector.end()) {
       return;
     }
-    auto event_ts = mt::TimeStamp<typename ThisEventType::Message>::value(
+    auto event_ts = TimeGetter<typename ThisEventType::Message>::getTime(
       *this_vector.at(0).getMessage());
     if (timestamp + epsilon_ < event_ts) {
       return;
@@ -289,6 +284,10 @@ private:
 
   std::mutex mutex_;
 };
+
+template<typename ... Ms>
+using ApproximateEpsilonTime =
+  ApproximateEpsilonTimeBase<message_traits::DefaultTimeGetter, Ms...>;
 
 }  // namespace sync_policies
 }  // namespace message_filters

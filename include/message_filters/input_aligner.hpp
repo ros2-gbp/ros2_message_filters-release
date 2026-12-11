@@ -32,7 +32,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cstdint>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -40,11 +40,13 @@
 #include <string>
 #include <tuple>
 
-#include <rclcpp/rclcpp.hpp>
+#include <rclcpp/duration.hpp>
+#include <rclcpp/logging.hpp>
+#include <rclcpp/time.hpp>
+#include <rclcpp/timer.hpp>
 
 #include "message_filters/connection.hpp"
 #include "message_filters/message_traits.hpp"
-#include "message_filters/null_types.hpp"
 #include "message_filters/signal1.hpp"
 
 namespace message_filters
@@ -71,8 +73,9 @@ namespace message_filters
  * This implementation was inspired by ROCK's stream aligner.
  * https://www.rock-robotics.org/documentation/data_processing/stream_aligner.html
  */
-template<typename ... Ms>
-class InputAligner : public noncopyable
+template<template<typename> typename TimeGetter, typename ... Ms>
+requires (message_traits::TimeGetterFor<TimeGetter, Ms>&& ...)
+class InputAlignerBase : public noncopyable
 {
 public:
   static constexpr std::size_t N_INPUTS = sizeof...(Ms);
@@ -92,7 +95,7 @@ public:
   };
 
   template<class F0, class F1, class ... Fs>
-  InputAligner(const rclcpp::Duration & timeout, F0 & f0, F1 & f1, Fs &... fs)
+  InputAlignerBase(const rclcpp::Duration & timeout, F0 & f0, F1 & f1, Fs &... fs)
   : timeout_(timeout)
     , last_in_ts_(0, 0, RCL_ROS_TIME)
     , last_out_ts_(0, 0, RCL_ROS_TIME)
@@ -100,14 +103,14 @@ public:
     connectInput(f0, f1, fs ...);
   }
 
-  explicit InputAligner(const rclcpp::Duration & timeout)
+  explicit InputAlignerBase(const rclcpp::Duration & timeout)
   : timeout_(timeout)
     , last_in_ts_(0, 0, RCL_ROS_TIME)
     , last_out_ts_(0, 0, RCL_ROS_TIME)
   {
   }
 
-  virtual ~InputAligner()
+  virtual ~InputAlignerBase()
   {
     disconnectAll();
   }
@@ -153,6 +156,7 @@ public:
   /**
    * \brief Register a callback for the I-th input.
    * \param callback The callback to call
+   * \param t The instance the member function is called on
    */
   template<std::size_t I, typename T, typename P>
   Connection registerCallback(void (T::* callback)(P), T * t)
@@ -242,8 +246,8 @@ protected:
     bool operator()(
       const MessageEvent<MsgType const> & lhs, const MessageEvent<MsgType const> & rhs) const
     {
-      return message_filters::message_traits::TimeStamp<MsgType>::value(*lhs.getConstMessage()) <
-             message_filters::message_traits::TimeStamp<MsgType>::value(*rhs.getConstMessage());
+      return TimeGetter<MsgType>::getTime(*lhs.getConstMessage()) <
+             TimeGetter<MsgType>::getTime(*rhs.getConstMessage());
     }
   };
 
@@ -261,8 +265,7 @@ public:
     {
       if (!this->empty()) {
         rclcpp::Time first_ts =
-          message_filters::message_traits::TimeStamp<MsgType>::value(
-            *(this->begin()->getConstMessage()));
+          TimeGetter<MsgType>::getTime(*(this->begin()->getConstMessage()));
         next_ts_ = first_ts + period_;
         active_ = true;
         return first_ts;
@@ -342,7 +345,7 @@ protected:
     using Message = typename std::tuple_element_t<I, Messages>;
 
     rclcpp::Time msg_timestamp =
-      message_filters::message_traits::TimeStamp<Message>::value(*evt.getConstMessage());
+      TimeGetter<Message>::getTime(*evt.getConstMessage());
 
     std::lock_guard<std::mutex> lock(mutex_);
     auto & event_queue = std::get<I>(event_queues_);
@@ -350,7 +353,9 @@ protected:
     // evaluate age of msg
     if (msg_timestamp < last_out_ts_) {
       event_queue.msgDropped();
-      RCUTILS_LOG_WARN("Messages of type %zu arrived too late and will be dropped", I);
+      RCLCPP_WARN(
+        rclcpp::get_logger("message_filters"),
+        "Messages of type %zu arrived too late and will be dropped", I);
       return;
     }
 
@@ -399,7 +404,7 @@ protected:
         // dispatch first event
         const MEvent & evt = *event_queue.begin();
         last_out_ts_ =
-          message_filters::message_traits::TimeStamp<Message>::value(*evt.getConstMessage());
+          TimeGetter<Message>::getTime(*evt.getConstMessage());
         std::get<I>(signals_).call(evt);
         event_queue.popFirst();
         return true;
@@ -431,6 +436,9 @@ protected:
   std::mutex mutex_;
   rclcpp::TimerBase::SharedPtr dispatch_timer_;
 };
+
+template<typename ... Ms>
+using InputAligner = InputAlignerBase<message_traits::DefaultTimeGetter, Ms...>;
 
 }  // namespace message_filters
 
